@@ -4,6 +4,7 @@ import { LeftRail } from "../site/shared.jsx";
 import { useProjectShell } from "./ProjectShell.jsx";
 import "./CheckAccessFull.css";
 import { dims } from "../site/image-dims.js";
+import { ExpandBadge, Lightbox, PlayFlash, useClickToPause } from "../site/media-viewer.jsx";
 
 // The long version. Reached from inside the short version and nowhere else;
 // never enters the card stack. The last hand-written HTML page in the project
@@ -92,13 +93,21 @@ const REELS = [
   }
 ];
 
+// The Figma prototype, linked under the walkthrough's description.
+const PROTOTYPE_URL = "https://www.figma.com/proto/CctFEhHZXyMopnAz6tnAow/UiPath--Check-Access?node-id=13970-394326&viewport=-7297%2C-1380%2C0.11&t=s0IVxtEqLvnVIRoR-1&scaling=contain&content-scaling=fixed&starting-point-node-id=13970%3A394326&show-proto-sidebar=1&page-id=15858%3A115284";
+
 // ── 09 WALKTHROUGH MEDIA REEL ────────────────────────────────
 // One component per reel so the observer and the two media listeners are
 // created and torn down together with the element they watch.
-function Reel({ src, poster, eyebrow, bold, support }) {
+//
+// Click the video to pause or play it. A pause the reader made is respected:
+// scrolling away and back does not restart it. The badge top-right opens it
+// in the fullscreen viewer, picking up from the same moment.
+function Reel({ src, poster, eyebrow, bold, support, onExpand }) {
   const figRef = useRef(null);
   const videoRef = useRef(null);
   const barRef = useRef(null);
+  const { toggle, flash, userPaused } = useClickToPause(videoRef);
 
   useEffect(() => {
     if (!USE_VIDEO) return undefined;
@@ -117,6 +126,7 @@ function Reel({ src, poster, eyebrow, bold, support }) {
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => {
         if (en.isIntersecting) {
+          if (userPaused.current) return;
           if (completed) { completed = false; v.currentTime = 0; }
           v.play().catch(() => {}); // poster stays if autoplay blocked
         } else {
@@ -132,7 +142,18 @@ function Reel({ src, poster, eyebrow, bold, support }) {
       v.removeEventListener("ended", onEnded);
       v.pause();
     };
-  }, []);
+  }, [userPaused]);
+
+  const expand = () => {
+    if (!USE_VIDEO) { onExpand({ kind: "image", src: poster, title: eyebrow }); return; }
+    const v = videoRef.current;
+    const wasPlaying = !v.paused && !v.ended;
+    v.pause();
+    onExpand({
+      kind: "video", src, poster, title: eyebrow, time: v.currentTime,
+      onClosed: () => { if (wasPlaying) v.play().catch(() => {}); }
+    });
+  };
 
   return (
     <figure className="reel" ref={figRef}>
@@ -141,141 +162,19 @@ function Reel({ src, poster, eyebrow, bold, support }) {
         <p className="bold">{bold}</p>
         <p className="support">{support}</p>
       </figcaption>
-      <div className="media">
+      <div className="media mv-frame" onClick={USE_VIDEO ? toggle : expand}>
         {USE_VIDEO ? (
           <>
             <video ref={videoRef} src={src} poster={poster} muted playsInline preload="metadata" />
             <div className="bar" ref={barRef} />
+            <PlayFlash flash={flash} />
           </>
         ) : (
           <img src={poster} {...dims(poster)} alt={bold} loading="lazy" />
         )}
+        <ExpandBadge onOpen={expand} />
       </div>
     </figure>
-  );
-}
-
-// ── LIGHTBOX ─────────────────────────────────────────────────
-// Wheel + two-finger pinch zoom and pan. The transform is written straight to
-// the node rather than held in state: the original does the same, and the
-// pointer maths depends on reading the image's live rect between frames.
-// Kept mounted and toggled with .open, as the CSS expects.
-function Lightbox({ shot, onClose }) {
-  const stageRef = useRef(null);
-  const imgRef = useRef(null);
-  const api = useRef({ reset: () => {} });
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    const img = imgRef.current;
-    let scale = 1, tx = 0, ty = 0;
-    const pointers = new Map();
-    let startDist = 0, lastMid = null, panStart = null, downPos = null, moved = false;
-
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    function apply() {
-      img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
-      stage.classList.toggle("zoomed", scale > 1);
-    }
-    function reset() { scale = 1; tx = 0; ty = 0; apply(); }
-    function zoomAt(cx, cy, factor) {
-      const rect = img.getBoundingClientRect();
-      const ox = cx - rect.left, oy = cy - rect.top;
-      const ns = clamp(scale * factor, 1, 8);
-      const rf = ns / scale;
-      tx -= ox * (rf - 1); ty -= oy * (rf - 1); scale = ns;
-      if (scale === 1) { tx = 0; ty = 0; }
-      apply();
-    }
-    const dist = () => { const p = [...pointers.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); };
-    const mid = () => { const p = [...pointers.values()]; return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; };
-
-    api.current.reset = reset;
-
-    const onWheel = (e) => {
-      e.preventDefault();
-      zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12);
-    };
-    const onPointerDown = (e) => {
-      stage.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      downPos = { x: e.clientX, y: e.clientY }; moved = false;
-      if (pointers.size === 2) { startDist = dist(); lastMid = mid(); }
-      else { panStart = { x: e.clientX, y: e.clientY, tx, ty }; stage.classList.add("panning"); }
-    };
-    const onPointerMove = (e) => {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) moved = true;
-      if (pointers.size === 2) {
-        const d = dist(), m = mid();
-        if (startDist) { zoomAt(m.x, m.y, d / startDist); startDist = d; }
-        if (lastMid) { tx += m.x - lastMid.x; ty += m.y - lastMid.y; apply(); }
-        lastMid = m;
-      } else if (panStart && scale > 1) {
-        tx = panStart.tx + (e.clientX - panStart.x);
-        ty = panStart.ty + (e.clientY - panStart.y);
-        apply();
-      }
-    };
-    const up = (e) => {
-      pointers.delete(e.pointerId);
-      stage.classList.remove("panning");
-      if (pointers.size < 2) { startDist = 0; lastMid = null; }
-      if (pointers.size === 1) { const p = [...pointers.values()][0]; panStart = { x: p.x, y: p.y, tx, ty }; }
-    };
-    const onClick = (e) => {
-      if (moved) return;
-      if (scale <= 1) zoomAt(e.clientX, e.clientY, 2.4); else reset();
-    };
-
-    stage.addEventListener("wheel", onWheel, { passive: false });
-    stage.addEventListener("pointerdown", onPointerDown);
-    stage.addEventListener("pointermove", onPointerMove);
-    stage.addEventListener("pointerup", up);
-    stage.addEventListener("pointercancel", up);
-    stage.addEventListener("click", onClick);
-    return () => {
-      stage.removeEventListener("wheel", onWheel);
-      stage.removeEventListener("pointerdown", onPointerDown);
-      stage.removeEventListener("pointermove", onPointerMove);
-      stage.removeEventListener("pointerup", up);
-      stage.removeEventListener("pointercancel", up);
-      stage.removeEventListener("click", onClick);
-    };
-  }, []);
-
-  // Opening resets the transform and locks the page behind the overlay. The
-  // cleanup also covers unmounting while open — navigating away with the
-  // lightbox up would otherwise leave the whole app unscrollable.
-  useEffect(() => {
-    if (!shot) return undefined;
-    api.current.reset();
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = ""; };
-  }, [shot]);
-
-  useEffect(() => {
-    if (!shot) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [shot, onClose]);
-
-  return (
-    <div className={shot ? "lightbox open" : "lightbox"} aria-hidden={shot ? "false" : "true"} role="dialog" aria-modal="true">
-      <div className="lb-bar">
-        <span className="lb-title">{shot ? shot.title : ""}</span>
-        <div className="lb-actions">
-          <button type="button" className="lb-btn" onClick={() => api.current.reset()}>Reset</button>
-          <button type="button" className="lb-btn" onClick={onClose}>Close ✕</button>
-        </div>
-      </div>
-      <div className="lb-stage" ref={stageRef}>
-        <img ref={imgRef} src={shot ? shot.src : undefined} {...dims(shot && shot.src)} alt={shot ? shot.title : ""} draggable="false" />
-      </div>
-      <div className="lb-hint">Scroll or pinch to zoom · drag to pan · click image to zoom · Esc to close</div>
-    </div>
   );
 }
 
@@ -287,7 +186,15 @@ export default function CheckAccessFull() {
   const [current, setCurrent] = useState(TOC[0].id);
   const [shot, setShot] = useState(null);
 
-  const closeShot = useCallback(() => setShot(null), []);
+  // A video opened from a reel hands over onClosed, which resumes the reel on
+  // the page if it was playing. Read through a ref so closing stays stable.
+  const shotRef = useRef(null);
+  shotRef.current = shot;
+  const closeShot = useCallback(() => {
+    const s = shotRef.current;
+    setShot(null);
+    if (s && s.onClosed) s.onClosed();
+  }, []);
 
   // Progress bar and scroll-spy, one listener as in the original. The bar is
   // written straight to the node — it changes every frame and does not need a
@@ -589,6 +496,11 @@ export default function CheckAccessFull() {
                 </div>
               </div>
 
+              <button type="button" className="screen mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/check-access-v1.webp", title: "V1 · Private Preview" })}>
+                <img src="/uploads/check-access-v1.webp" {...dims("/uploads/check-access-v1.webp")} alt="V1 Check Access: role assignments for one user, consolidated by service in a left navigation" loading="lazy" />
+                <ExpandBadge />
+              </button>
+
               <div className="incomp">
                 <span className="lbl">WHERE V1 STOPPED SHORT</span>
                 <div className="it">V1 proved the concept. Four limits were visible before any feedback came in, and they set the scope of what I led next.</div>
@@ -655,6 +567,11 @@ export default function CheckAccessFull() {
                 <p>Research showed that administrators primarily needed to quickly understand <span className="acc">what access exists and where it applies</span>, before tracing its origin.</p>
               </div>
 
+              <button type="button" className="screen mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/check-access-v1-5.webp", title: "V1.5 · Designing Under Constraint" })}>
+                <img src="/uploads/check-access-v1-5.webp" {...dims("/uploads/check-access-v1-5.webp")} alt="V1.5 Check Access: a tenant and service tree beside role assignments, each showing where it is assigned from" loading="lazy" />
+                <ExpandBadge />
+              </button>
+
               <div className="pillars">
                 <div className="p">
                   <div className="l">A</div>
@@ -690,20 +607,20 @@ export default function CheckAccessFull() {
               <div className="ab">
                 <div className="card">
                   <div className="top"><span className="opt">Option A</span><span className="desc">Dropdown-Based Selection</span></div>
-                  <button type="button" className="shot" onClick={() => setShot({ src: "/uploads/option-a.webp", title: "Option A: Dropdown-Based Selection" })}><img src="/uploads/option-a.webp" {...dims("/uploads/option-a.webp")} alt="Option A: Dropdown-based folder path selection" loading="lazy" /></button>
+                  <button type="button" className="shot mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/option-a.webp", title: "Option A: Dropdown-Based Selection" })}><img src="/uploads/option-a.webp" {...dims("/uploads/option-a.webp")} alt="Option A: Dropdown-based folder path selection" loading="lazy" /><ExpandBadge /></button>
                   <h4>Allowed users to select folder paths via a dropdown.</h4>
                   <p><span className="lbl">Limitation · </span>Lacked visibility into hierarchy and made it difficult to understand structure at a glance.</p>
                 </div>
                 <div className="card sel">
-                  <div className="top"><span className="opt">Option B · Selected</span><span className="desc">Tree Navigation</span></div>
-                  <button type="button" className="shot" onClick={() => setShot({ src: "/uploads/option-b.webp", title: "Option B: Tree Navigation" })}><img src="/uploads/option-b.webp" {...dims("/uploads/option-b.webp")} alt="Option B: Persistent folder tree navigation" loading="lazy" /></button>
+                  <div className="top"><span className="opt">Option B · <span className="picked">Selected</span></span><span className="desc">Tree Navigation</span></div>
+                  <button type="button" className="shot mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/option-b.webp", title: "Option B: Tree Navigation" })}><img src="/uploads/option-b.webp" {...dims("/uploads/option-b.webp")} alt="Option B: Persistent folder tree navigation" loading="lazy" /><ExpandBadge /></button>
                   <h4>Introduced a persistent folder tree.</h4>
                   <p>Enables users to explore hierarchy and understand context while auditing access.</p>
                 </div>
               </div>
 
               <div className="decstrip">
-                <span className="lbl">Why Tree Navigation</span>
+                <span className="lbl">Why Tree Navigation?</span>
                 <ul>
                   <li>Handles deep, multi-level structures</li>
                   <li>Provides spatial understanding of hierarchy</li>
@@ -720,8 +637,9 @@ export default function CheckAccessFull() {
             <div>
               <h2>Tracing access from start to finish<span className="acc">.</span></h2>
               <p className="body">The final experience connects access management with auditing, allowing administrators to move from assigning roles to fully understanding and tracing access across services and folders.</p>
+              <a className="proto-link" href={PROTOTYPE_URL} target="_blank" rel="noopener noreferrer">Walk-through prototype <span className="acc">↗</span></a>
               <div className="reels">
-                {REELS.map((r) => <Reel key={r.src} {...r} />)}
+                {REELS.map((r) => <Reel key={r.src} {...r} onExpand={setShot} />)}
               </div>
             </div>
           </section>
