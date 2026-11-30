@@ -1,0 +1,59 @@
+/* Styles for media-viewer.jsx, shared by both Check Access pages.
+ *
+ * The .mv-lightbox block is the long read's original LIGHTBOX block, moved
+ * here unchanged apart from the selector and the colour tokens written out
+ * as their values (--ink-inverse #F4F1E9, ink panel #0E0E0C), because the
+ * short page does not define those tokens. */
+
+/* LIGHTBOX */
+.mv-lightbox { position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column; background: rgba(14, 14, 12, 0.95) }
+.mv-lightbox.open { display: flex }
+.mv-lightbox .lb-bar { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; flex-shrink: 0; gap: 16px }
+.mv-lightbox .lb-title { font-family: 'JetBrains Mono'; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #F4F1E9 }
+.mv-lightbox .lb-actions { display: flex; gap: 10px }
+.mv-lightbox .lb-btn { font-family: 'JetBrains Mono'; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #F4F1E9; background: transparent; border: 1px solid rgba(244, 241, 233, 0.4); padding: 8px 14px; border-radius: 999px; cursor: pointer }
+.mv-lightbox .lb-btn:hover { border-color: #F4F1E9 }
+.mv-lightbox .lb-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: default }
+.mv-lightbox .lb-stage.zoomed { cursor: grab }
+.mv-lightbox .lb-stage.panning { cursor: grabbing }
+.mv-lightbox .lb-stage img { width: auto; height: auto; max-width: 94%; max-height: 100%; transform-origin: 0 0; will-change: transform; user-select: none; -webkit-user-drag: none }
+.mv-lightbox .lb-hint { text-align: center; padding: 14px; font-family: 'JetBrains Mono'; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(244, 241, 233, 0.55) }
+
+/* Video in the viewer: as large as fits, never cropped, click to pause. */
+.mv-lightbox .lb-stage--video { cursor: pointer; touch-action: auto }
+.mv-lightbox .lb-video { position: relative; display: flex; max-width: 94%; max-height: 100% }
+.mv-lightbox .lb-video video { display: block; max-width: 100%; max-height: calc(100vh - 120px); width: auto; height: auto }
+
+/* Expand badge: top-right of every screen and walkthrough. Quiet until the
+ * frame is hovered, always shown where there is no hover. */
+.mv-expand {
+  position: absolute; top: 10px; right: 10px; z-index: 3;
+  width: 30px; height: 30px; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 999px;
+  background: rgba(14, 14, 12, 0.72); color: #fff;
+  cursor: pointer; opacity: 0.55;
+  transition: opacity .18s ease;
+  -webkit-appearance: none;
+}
+.mv-frame:hover .mv-expand, .mv-expand:hover, .mv-expand:focus-visible { opacity: 1 }
+@media (hover: none) { .mv-expand { opacity: 0.85 } }
+
+/* Play / pause flash: appears in the middle of the video and fades. */
+.mv-flash {
+  position: absolute; left: 50%; top: 50%; z-index: 3;
+  width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: rgba(14, 14, 12, 0.45); color: #fff;
+  pointer-events: none; opacity: 0;
+  animation: mv-flash 700ms ease-out both;
+}
+@keyframes mv-flash {
+  0% { opacity: 0; transform: scale(0.85) }
+  20% { opacity: 1; transform: scale(1) }
+  100% { opacity: 0; transform: scale(1.08) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-flash { animation-duration: 900ms; animation-name: mv-flash-still }
+  @keyframes mv-flash-still { 0%, 60% { opacity: 1 } 100% { opacity: 0 } }
+}

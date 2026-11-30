@@ -46,6 +46,8 @@ const DIMS = {
   "/site/assets/release-notes/popup-full.webp": [2460, 2610],
   "/site/assets/release-notes/widget.webp": [2040, 1275],
   "/trace-origins.webp": [2880, 1640],
+  "/uploads/check-access-v1-5.webp": [2000, 1139],
+  "/uploads/check-access-v1.webp": [2000, 1139],
   "/uploads/container.png": [55, 53],
   "/uploads/homepage-photo.webp": [508, 700],
   "/uploads/iitg-logo.png": [132, 132],

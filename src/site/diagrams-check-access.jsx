@@ -1,5 +1,6 @@
 import React from "react";
 import { MonoLabel, monoFamily, sansFamily, serifFamily } from "./shared.jsx";
+import { ExpandBadge, Lightbox, PlayFlash, useClickToPause } from "./media-viewer.jsx";
 // =============================================================
 // CASE STUDY DIAGRAMS — UiPath Check Access
 // Recreated from PDF source in brutalist editorial style.
@@ -232,9 +233,12 @@ function AuditQueryFlow() {
 }
 
 // ── Video placeholder — hatched fallback, video when src provided ──
-function VideoPlaceholder({ src, poster, onEnterView }) {
+function VideoPlaceholder({ src, poster, title, onEnterView, onExpand }) {
   const videoRef = React.useRef(null);
   const frameRef = React.useRef(null);
+  // Click the video to pause or play it. A pause the reader made is
+  // respected: scrolling away and back does not restart it.
+  const { toggle, flash, userPaused } = useClickToPause(videoRef);
 
   // Autoplay on scroll, pause off-screen. Same shape as the long read's reels
   // (CheckAccessFull.jsx): a video that keeps running out of view is wasted
@@ -252,7 +256,7 @@ function VideoPlaceholder({ src, poster, onEnterView }) {
           if (en.isIntersecting) {
             if (onEnterView) onEnterView();
             const v = videoRef.current;
-            if (v && v.getAttribute("src")) v.play().catch(() => {});
+            if (v && v.getAttribute("src") && !userPaused.current) v.play().catch(() => {});
           } else {
             const v = videoRef.current;
             if (v) v.pause();
@@ -263,22 +267,40 @@ function VideoPlaceholder({ src, poster, onEnterView }) {
     );
     io.observe(fig);
     return () => io.disconnect();
-  }, [onEnterView]);
+  }, [onEnterView, userPaused]);
 
-  // Restart whenever the chosen pillar changes.
+  // Restart whenever the chosen pillar changes. Choosing a pillar is asking
+  // to watch it, so it also clears any pause.
   React.useEffect(() => {
     const v = videoRef.current;
     if (!v) return undefined;
     if (!src) { v.pause(); return undefined; }
+    userPaused.current = false;
     v.currentTime = 0;
     v.play().catch(() => {}); // blocked autoplay simply leaves the poster up
     return () => v.pause();
-  }, [src]);
+  }, [src, userPaused]);
+
+  // The badge opens the walkthrough in the fullscreen viewer, picking up from
+  // the same moment; the page's copy waits and resumes when the viewer closes.
+  const expand = () => {
+    const v = videoRef.current;
+    if (!v || !src) return;
+    const wasPlaying = !v.paused && !v.ended;
+    v.pause();
+    onExpand({
+      kind: "video", src, poster, title, time: v.currentTime,
+      onClosed: () => { if (wasPlaying) v.play().catch(() => {}); }
+    });
+  };
 
   return (
     <div
       ref={frameRef}
+      className="mv-frame"
+      onClick={src ? toggle : undefined}
       style={{
+        cursor: src ? "pointer" : undefined,
         position: "relative",
         width: "100%",
         aspectRatio: "16 / 9",
@@ -310,6 +332,8 @@ function VideoPlaceholder({ src, poster, onEnterView }) {
           objectFit: "cover",
           display: src ? "block" : "none"
         }} />
+      <PlayFlash flash={flash} />
+      {src && onExpand ? <ExpandBadge onOpen={expand} /> : null}
     </div>
   );
 }
@@ -346,6 +370,17 @@ function CheckAccessSolutionSection({ pillars }) {
     { src: "/scope-seperation.mp4",       poster: "/scope-seperation.webp",       label: "SCOPE SEPARATION" },
   ];
   const media = activePillar != null ? PILLAR_MEDIA[activePillar - 1] : null;
+
+  // Fullscreen viewer. A video opened from here hands over onClosed, which
+  // resumes the page's copy if it was playing.
+  const [shot, setShot] = React.useState(null);
+  const shotRef = React.useRef(null);
+  shotRef.current = shot;
+  const closeShot = React.useCallback(() => {
+    const s = shotRef.current;
+    setShot(null);
+    if (s && s.onClosed) s.onClosed();
+  }, []);
   const videoSrc = media ? media.src : null;
 
   // Select pillar 01 the first time the section is scrolled into view, so the
@@ -369,7 +404,10 @@ function CheckAccessSolutionSection({ pillars }) {
           <VideoPlaceholder
             src={videoSrc}
             poster={media ? media.poster : null}
-            onEnterView={handleEnterView} />
+            title={media ? media.label : ""}
+            onEnterView={handleEnterView}
+            onExpand={setShot} />
+          <Lightbox shot={shot} onClose={closeShot} />
         </div>
 
         <style>{`
