@@ -497,7 +497,7 @@ export default function CheckAccessFull() {
               </div>
 
               <button type="button" className="screen mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/check-access-v1.webp", title: "V1 · Private Preview" })}>
-                <img src="/uploads/check-access-v1.webp" {...dims("/uploads/check-access-v1.webp")} alt="V1 Check Access: role assignments for one user, consolidated by service in a left navigation" loading="lazy" />
+                <img src="/uploads/check-access-v1.webp" {...dims("/uploads/check-access-v1.webp")} alt="V1 Check Access: a tenant and service tree beside role assignments, each showing where it is assigned from" loading="lazy" />
                 <ExpandBadge />
               </button>
 
@@ -568,7 +568,7 @@ export default function CheckAccessFull() {
               </div>
 
               <button type="button" className="screen mv-frame" onClick={() => setShot({ kind: "image", src: "/uploads/check-access-v1-5.webp", title: "V1.5 · Designing Under Constraint" })}>
-                <img src="/uploads/check-access-v1-5.webp" {...dims("/uploads/check-access-v1-5.webp")} alt="V1.5 Check Access: a tenant and service tree beside role assignments, each showing where it is assigned from" loading="lazy" />
+                <img src="/uploads/check-access-v1-5.webp" {...dims("/uploads/check-access-v1-5.webp")} alt="V1.5 Check Access: role assignments for one user, consolidated by service in a left navigation" loading="lazy" />
                 <ExpandBadge />
               </button>
 
